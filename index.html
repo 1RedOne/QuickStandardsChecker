@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Standards Endpoint Checker</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141824;
+      --ink: #e7ecff;
+      --muted: #94a3b8;
+      --accent: #7c5cff;
+      --pass: #22c55e;
+      --fail: #ef4444;
+      --skip: #f59e0b;
+      --chip: #1f2433;
+      --border: #253047;
+      --dev: #9b8bff;
+      --euap: #38bdf8;
+      --afd: #f59e0b;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial, sans-serif;
+      background: linear-gradient(180deg, #0b0d12, #0e1220 60%, #0b0d12);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 24px;
+      margin: 0;
+    }
+
+    .wrap {
+      max-width: 1300px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 1.75rem;
+      letter-spacing: -0.01em;
+    }
+
+    .foxdeploy-home {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 20;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(20, 24, 36, 0.9);
+      padding: 4px;
+      display: inline-flex;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .foxdeploy-home img {
+      display: block;
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+    }
+
+    /* ── Endpoint selection panel ── */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      margin-bottom: 1.75rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .panel-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--muted);
+      margin-bottom: 1.1rem;
+    }
+
+    .columns {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .column-header {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid;
+      margin-bottom: 0.25rem;
+    }
+    .col-devtest .column-header { color: var(--dev); border-color: var(--dev); }
+    .col-euap .column-header { color: var(--euap); border-color: var(--euap); }
+    .col-afd .column-header { color: var(--afd); border-color: var(--afd); }
+
+    .endpoint-btn {
+      display: block;
+      width: 100%;
+      padding: 0.55rem 0.85rem;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+      position: relative;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .endpoint-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+    .col-devtest .endpoint-btn { background: #1d1830; color: #c4b5fd; border-color: #3b2f66; }
+    .col-devtest .endpoint-btn:hover { background: #241d3c; box-shadow: 0 1px 3px rgba(155,139,255,.25); }
+    .col-devtest .endpoint-btn.active { background: #5b49ce; color: #fff; border-color: #5b49ce; }
+
+    .col-euap .endpoint-btn { background: #102233; color: #7dd3fc; border-color: #254463; }
+    .col-euap .endpoint-btn:hover { background: #142b41; box-shadow: 0 1px 3px rgba(56,189,248,.22); }
+    .col-euap .endpoint-btn.active { background: #0b6b94; color: #fff; border-color: #0b6b94; }
+
+    .col-afd .endpoint-btn { background: #2b1f11; color: #fbbf24; border-color: #5b3b12; }
+    .col-afd .endpoint-btn:hover { background: #352614; box-shadow: 0 1px 3px rgba(245,158,11,.23); }
+    .col-afd .endpoint-btn.active { background: #c97812; color: #fff; border-color: #c97812; }
+
+    /* spinner on loading buttons */
+    .endpoint-btn.loading::after,
+    .catalog-btn.loading::after {
+      content: "";
+      position: absolute;
+      right: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+    @keyframes spin { to { transform: translateY(-50%) rotate(360deg); } }
+
+    /* ── Results panel ── */
+    .results-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .results-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #3b4259;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .status-dot.ok  { background: var(--pass); }
+    .status-dot.err { background: var(--fail); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .meta-field label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .meta-field .field-value {
+      display: block;
+      width: 100%;
+      padding: 0.45rem 0.65rem;
+      background: #0f1423;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: var(--ink);
+      min-height: 2rem;
+      word-break: break-all;
+    }
+    .field-value.empty { color: var(--muted); font-style: italic; }
+    .field-value.status-ok { color: var(--pass); font-weight: 600; }
+    .field-value.status-err { color: var(--fail); font-weight: 600; }
+
+    /* ── Pre-area header row (label + copy button) ── */
+    .pre-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.4rem;
+    }
+
+    .pre-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      padding: 0.2rem 0.65rem;
+      font-size: 0.73rem;
+      font-weight: 600;
+      background: var(--chip);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--ink);
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+      user-select: none;
+    }
+    .copy-btn:hover:not(:disabled) { border-color: #3b4968; background: #20283b; }
+    .copy-btn:disabled  { opacity: 0.38; cursor: not-allowed; }
+    .copy-btn.copied { background: rgba(34,197,94,.12); color: var(--pass); border-color: rgba(34,197,94,.45); }
+
+    /* ── Dark pre areas ── */
+    .code-pre {
+      display: block;
+      width: 100%;
+      min-height: 14rem;
+      max-height: 55vh;
+      overflow: auto;
+      background: #0b0f1c;
+      color: #dbe6ff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+      font-size: 0.8rem;
+      line-height: 1.6;
+      white-space: pre;
+      resize: vertical;
+    }
+    .code-pre.empty {
+      color: var(--muted);
+      font-style: italic;
+      white-space: normal;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial, sans-serif;
+      font-size: 0.875rem;
+      min-height: 4rem;
+    }
+
+    /* ── Sub sections ── */
+    .sub-section {
+      margin-top: 1.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+    }
+    .sub-section.hidden { display: none; }
+
+    .sub-heading {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 0.9rem;
+    }
+
+    .sub-heading-sm {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #c2d1f0;
+      margin-bottom: 0.75rem;
+    }
+
+    .sub-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      margin-bottom: 0.6rem;
+    }
+
+    /* ── Tag / pill button rows ── */
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    /* Standard pill buttons */
+    .standard-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.4rem 0.8rem;
+      background: var(--chip);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--ink);
+      transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+    }
+    .standard-btn:hover  { background: #232c40; border-color: #3b4968; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+    .standard-btn.active { background: #33405b; color: #f8fafc; border-color: #475a80; }
+
+    .badge {
+      font-size: 0.62rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.1rem 0.38rem;
+      border-radius: 3px;
+      background: #2a3348;
+      color: #b9c7e3;
+      white-space: nowrap;
+    }
+    .standard-btn.active .badge { background: rgba(255,255,255,0.18); color: #cbd5e1; }
+
+    /* Catalog pill buttons */
+    .catalog-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.4rem 0.8rem;
+      background: #13271d;
+      border: 1px solid #24553a;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: #9ae6b4;
+      transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+      position: relative;
+    }
+    .catalog-btn:hover  { background: #173423; border-color: #2a7a4f; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+    .catalog-btn.active { background: #1f8f4f; color: #fff; border-color: #1f8f4f; }
+    .catalog-btn.loading { padding-right: 1.85rem; }
+
+    /* responsive */
+    @media (max-width: 700px) {
+      .columns, .meta-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <a href="https://www.foxdeploy.com" class="foxdeploy-home" title="Return to FoxDeploy.com" target="_blank">
+    <img src="http://www.foxdeploy.com/assets/images/bernieButtonSmoll.png" alt="Depicts a cute golden doodle illustration.">
+  </a>
+
+  <div class="wrap">
+
+  <h1>Standards Endpoint Checker</h1>
+
+  <!-- ── Endpoint Selection ── -->
+  <div class="panel">
+    <div class="panel-title">Select an endpoint</div>
+    <div class="columns">
+
+      <div class="column col-devtest">
+        <div class="column-header">DevTest</div>
+        <button class="endpoint-btn"
+          data-label="Adrian Dev Test"
+          data-url="https://baselinemultisettings.blob.core.windows.net/files/standards.json">
+          Adrian Dev Test
+        </button>
+      </div>
+
+      <div class="column col-euap">
+        <div class="column-header">EUAP</div>
+        <button class="endpoint-btn"
+          data-label="Central US EUAP"
+          data-url="https://oaasguestconfigeaps1.blob.core.windows.net/catalog/baseline/standards.json">
+          Central US EUAP
+        </button>
+        <button class="endpoint-btn"
+          data-label="Central US EUAP Staging"
+          data-url="https://oaasguestconfigeaps1.blob.core.windows.net/catalogstaging/baseline/standards.json">
+          Central US EUAP Staging
+        </button>
+        <button class="endpoint-btn"
+          data-label="EastUS2 EUAP"
+          data-url="https://guestconfigeapeus2.blob.core.windows.net/catalog/baseline/standards.json">
+          EastUS2 EUAP
+        </button>
+      </div>
+
+      <div class="column col-afd">
+        <div class="column-header">AFD Routes</div>
+        <button class="endpoint-btn"
+          data-label="AFD – Central US EUAP Staging"
+          data-url="https://gcpackages.guestconfiguration.azure.com/catalogstaging/baseline/standards.json">
+          AFD – Central US EUAP Staging
+        </button>
+        <button class="endpoint-btn"
+          data-label="Global AFD"
+          data-url="https://gcpackages.guestconfiguration.azure.com/catalog/baseline/standards.json">
+          Global AFD
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Results ── -->
+  <div class="results-panel">
+
+    <div class="results-title">
+      <span class="status-dot" id="statusDot"></span>
+      Results
+    </div>
+
+    <!-- Meta row -->
+    <div class="meta-grid">
+      <div class="meta-field">
+        <label>Region / Endpoint</label>
+        <span class="field-value empty" id="fieldRegion">—</span>
+      </div>
+      <div class="meta-field">
+        <label>HTTP Response</label>
+        <span class="field-value empty" id="fieldStatus">—</span>
+      </div>
+      <div class="meta-field">
+        <label>Last Retrieved At</label>
+        <span class="field-value empty" id="fieldTimestamp">—</span>
+      </div>
+    </div>
+
+    <!-- Raw response body -->
+    <div class="pre-header">
+      <span class="pre-label">Response Body</span>
+      <button class="copy-btn" id="copyRawBtn" disabled>Copy</button>
+    </div>
+    <pre class="code-pre empty" id="responseBody">No request made yet. Click an endpoint button above to fetch.</pre>
+
+    <!-- ── Detected Standards ── -->
+    <div class="sub-section hidden" id="standardsSection">
+      <h2 class="sub-heading">Detected Standards</h2>
+      <div class="tag-row" id="standardsRow"></div>
+    </div>
+
+    <!-- ── Selected Standard → Catalogs ── -->
+    <div class="sub-section hidden" id="selectedStandardSection">
+      <h3 class="sub-heading-sm">Selected Standard — <span id="selectedStandardName"></span></h3>
+      <div class="sub-label">Detected Catalogs</div>
+      <div class="tag-row" id="catalogsRow"></div>
+    </div>
+
+    <!-- ── Catalog Result ── -->
+    <div class="sub-section hidden" id="catalogResultSection">
+      <div class="pre-header">
+        <h2 class="sub-heading" id="catalogResultHeading">Catalog Results</h2>
+        <button class="copy-btn" id="copyCatalogBtn" disabled>Copy</button>
+      </div>
+      <pre class="code-pre empty" id="catalogBody">Select a catalog above to fetch its contents.</pre>
+    </div>
+
+  </div><!-- end .results-panel -->
+
+  </div>
+
+  <script>
+    // ── DOM refs ──────────────────────────────────────────────────────────────
+    const endpointButtons         = document.querySelectorAll(".endpoint-btn");
+    const statusDot               = document.getElementById("statusDot");
+    const fieldRegion             = document.getElementById("fieldRegion");
+    const fieldStatus             = document.getElementById("fieldStatus");
+    const fieldTimestamp          = document.getElementById("fieldTimestamp");
+    const responseBody            = document.getElementById("responseBody");
+    const copyRawBtn              = document.getElementById("copyRawBtn");
+
+    const standardsSection        = document.getElementById("standardsSection");
+    const standardsRow            = document.getElementById("standardsRow");
+
+    const selectedStandardSection = document.getElementById("selectedStandardSection");
+    const selectedStandardName    = document.getElementById("selectedStandardName");
+    const catalogsRow             = document.getElementById("catalogsRow");
+
+    const catalogResultSection    = document.getElementById("catalogResultSection");
+    const catalogResultHeading    = document.getElementById("catalogResultHeading");
+    const catalogBody             = document.getElementById("catalogBody");
+    const copyCatalogBtn          = document.getElementById("copyCatalogBtn");
+
+    // ── State ─────────────────────────────────────────────────────────────────
+    let activeEndpointBtn  = null;
+    let activeStandardBtn  = null;
+    let activeCatalogBtn   = null;
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    function tryPrettyPrint(text) {
+      try { return JSON.stringify(JSON.parse(text), null, 2); }
+      catch { return text; }
+    }
+
+    function nowTimestamp() {
+      return new Date().toLocaleString(undefined, {
+        year: "numeric", month: "short", day: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+      });
+    }
+
+    function setupCopyBtn(btn, getTextFn) {
+      btn.addEventListener("click", () => {
+        const text = getTextFn();
+        if (!text) return;
+        const flash = () => {
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1600);
+        };
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(flash).catch(() => fallbackCopy(text, flash));
+        } else {
+          fallbackCopy(text, flash);
+        }
+      });
+    }
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch {}
+      document.body.removeChild(ta);
+      cb();
+    }
+
+    function setMeta({ label, statusText, statusOk, timestamp }) {
+      fieldRegion.textContent    = label;      fieldRegion.className    = "field-value";
+      fieldStatus.textContent    = statusText; fieldStatus.className    = "field-value " + (statusOk ? "status-ok" : "status-err");
+      fieldTimestamp.textContent = timestamp;  fieldTimestamp.className = "field-value";
+      statusDot.className = "status-dot " + (statusOk ? "ok" : "err");
+    }
+
+    function clearMeta() {
+      statusDot.className        = "status-dot";
+      fieldRegion.textContent    = "—"; fieldRegion.className    = "field-value empty";
+      fieldStatus.textContent    = "—"; fieldStatus.className    = "field-value empty";
+      fieldTimestamp.textContent = "—"; fieldTimestamp.className = "field-value empty";
+    }
+
+    function hideStandardsAndBelow() {
+      standardsSection.classList.add("hidden");
+      standardsRow.innerHTML = "";
+      if (activeStandardBtn) { activeStandardBtn.classList.remove("active"); activeStandardBtn = null; }
+      hideCatalogSections();
+    }
+
+    function hideCatalogSections() {
+      selectedStandardSection.classList.add("hidden");
+      catalogsRow.innerHTML = "";
+      if (activeCatalogBtn) { activeCatalogBtn.classList.remove("active", "loading"); activeCatalogBtn = null; }
+      catalogResultSection.classList.add("hidden");
+      catalogBody.textContent = "";
+      catalogBody.className = "code-pre empty";
+      copyCatalogBtn.disabled = true;
+    }
+
+    // ── Copy button wiring ────────────────────────────────────────────────────
+    setupCopyBtn(copyRawBtn,     () => responseBody.textContent);
+    setupCopyBtn(copyCatalogBtn, () => catalogBody.textContent);
+
+    // ── Parse and render standards ────────────────────────────────────────────
+    function renderStandards(parsedJson) {
+      const list = parsedJson?.standards;
+      if (!Array.isArray(list) || list.length === 0) return;
+
+      standardsRow.innerHTML = "";
+      list.forEach(std => {
+        const btn = document.createElement("button");
+        btn.className = "standard-btn";
+
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = std.standard ?? "—";
+
+        const label = document.createElement("span");
+        label.textContent = std.name ?? "(unnamed)";
+
+        btn.appendChild(badge);
+        btn.appendChild(label);
+        btn.addEventListener("click", () => selectStandard(btn, std));
+        standardsRow.appendChild(btn);
+      });
+
+      standardsSection.classList.remove("hidden");
+    }
+
+    function selectStandard(btn, std) {
+      if (activeStandardBtn) activeStandardBtn.classList.remove("active");
+      activeStandardBtn = btn;
+      btn.classList.add("active");
+
+      hideCatalogSections();
+
+      selectedStandardName.textContent = std.name ?? "(unnamed)";
+
+      const catalogs = std.catalogs ?? [];
+      catalogs.forEach(catalog => {
+        const catBtn = document.createElement("button");
+        catBtn.className = "catalog-btn";
+        catBtn.textContent = catalog.baselineName ?? "(unnamed catalog)";
+
+        const firstUrl = catalog?.versions?.[0]?.url;
+        if (!firstUrl) {
+          catBtn.disabled = true;
+          catBtn.title = "No URL available for this catalog";
+        } else {
+          catBtn.addEventListener("click", () => fetchCatalog(catBtn, catalog.baselineName, firstUrl));
+        }
+        catalogsRow.appendChild(catBtn);
+      });
+
+      selectedStandardSection.classList.remove("hidden");
+    }
+
+    // ── Fetch catalog ─────────────────────────────────────────────────────────
+    async function fetchCatalog(btn, name, url) {
+      if (activeCatalogBtn && activeCatalogBtn !== btn) {
+        activeCatalogBtn.classList.remove("active", "loading");
+      }
+      activeCatalogBtn = btn;
+      btn.classList.add("active", "loading");
+
+      catalogResultHeading.textContent = `Catalog Results — ${name}`;
+      catalogBody.textContent = "Fetching…";
+      catalogBody.className = "code-pre empty";
+      copyCatalogBtn.disabled = true;
+      catalogResultSection.classList.remove("hidden");
+
+      // Scroll catalog result into view smoothly
+      catalogResultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      try {
+        const response = await fetch(url, { method: "GET" });
+        const text = await response.text();
+        catalogBody.textContent = tryPrettyPrint(text);
+        catalogBody.className = "code-pre";
+        copyCatalogBtn.disabled = false;
+      } catch (err) {
+        catalogBody.textContent =
+          `Failed to fetch:\n  ${err.message}\n\nThis may be due to CORS restrictions.\nURL: ${url}`;
+        catalogBody.className = "code-pre";
+        copyCatalogBtn.disabled = false;
+      } finally {
+        btn.classList.remove("loading");
+      }
+    }
+
+    // ── Fetch endpoint ────────────────────────────────────────────────────────
+    async function fetchEndpoint(btn) {
+      const url   = btn.dataset.url;
+      const label = btn.dataset.label;
+
+      if (activeEndpointBtn && activeEndpointBtn !== btn) {
+        activeEndpointBtn.classList.remove("active", "loading");
+      }
+      activeEndpointBtn = btn;
+      btn.classList.add("active", "loading");
+
+      clearMeta();
+      hideStandardsAndBelow();
+
+      responseBody.textContent = "Fetching…";
+      responseBody.className   = "code-pre empty";
+      copyRawBtn.disabled      = true;
+
+      fieldRegion.textContent = label;
+      fieldRegion.className   = "field-value";
+
+      const timestamp = nowTimestamp();
+
+      try {
+        const response = await fetch(url, { method: "GET" });
+        const text     = await response.text();
+
+        setMeta({
+          label,
+          statusText: `${response.status} ${response.statusText}`,
+          statusOk: response.ok,
+          timestamp
+        });
+
+        responseBody.textContent = tryPrettyPrint(text);
+        responseBody.className   = "code-pre";
+        copyRawBtn.disabled      = false;
+
+        // Try parsing as standards index
+        try {
+          const parsed = JSON.parse(text);
+          renderStandards(parsed);
+        } catch { /* not JSON / no standards key — that's fine */ }
+
+      } catch (err) {
+        setMeta({ label, statusText: "Network Error", statusOk: false, timestamp });
+        responseBody.textContent =
+          `Failed to fetch:\n  ${err.message}\n\nThis may be due to CORS restrictions or the endpoint being unavailable.\nURL: ${url}`;
+        responseBody.className = "code-pre";
+        copyRawBtn.disabled = false;
+      } finally {
+        btn.classList.remove("loading");
+      }
+    }
+
+    endpointButtons.forEach(btn => btn.addEventListener("click", () => fetchEndpoint(btn)));
+  </script>
+</body>
+</html>
