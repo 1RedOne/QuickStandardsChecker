@@ -279,6 +279,37 @@
       min-height: 4rem;
     }
 
+    /* ── URL source display ── */
+    .url-source-box {
+      display: none;
+      padding: 0.6rem 0.8rem;
+      background: #0b0f1c;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 0.8rem;
+    }
+
+    .url-source-box.active {
+      display: block;
+    }
+
+    .url-source-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .url-source-text {
+      font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+      font-size: 0.78rem;
+      color: #a8e6cf;
+      line-height: 1.4;
+      word-break: break-all;
+    }
+
     /* ── Sub sections ── */
     .sub-section {
       margin-top: 1.5rem;
@@ -367,9 +398,89 @@
     .catalog-btn.active { background: #1f8f4f; color: #fff; border-color: #1f8f4f; }
     .catalog-btn.loading { padding-right: 1.85rem; }
 
+    /* ── Short Link Resolver ── */
+    .link-resolver-panel {
+      display: grid;
+      gap: 1rem;
+    }
+
+    .link-input-row {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+    }
+
+    .link-input-field {
+      flex: 1;
+      padding: 0.5rem 0.75rem;
+      background: #0f1423;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--ink);
+      font-size: 0.85rem;
+      font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+    }
+
+    .link-input-field::placeholder { color: var(--muted); }
+    .link-input-field:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+
+    .resolve-btn {
+      padding: 0.5rem 1.2rem;
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, opacity 0.12s;
+      white-space: nowrap;
+    }
+
+    .resolve-btn:hover:not(:disabled) { background: #9c89ff; }
+    .resolve-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .resolve-btn.resolving { opacity: 0.7; }
+
+    .link-result-box {
+      display: none;
+    }
+
+    .link-result-box.active {
+      display: grid;
+      gap: 0.4rem;
+    }
+
+    .link-result-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+
+    .link-result-text {
+      display: block;
+      width: 100%;
+      min-height: 3.5rem;
+      padding: 0.75rem;
+      background: #0b0f1c;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: #9ae6b4;
+      font-size: 0.8rem;
+      font-family: "Cascadia Code", "Consolas", "Fira Code", monospace;
+      line-height: 1.5;
+      word-break: break-all;
+      resize: vertical;
+    }
+
+    .link-result-text.error { color: #ff9999; }
+
     /* responsive */
     @media (max-width: 700px) {
       .columns, .meta-grid { grid-template-columns: 1fr; }
+      .link-input-row { flex-direction: column; }
+      .resolve-btn { width: 100%; }
     }
   </style>
 </head>
@@ -382,6 +493,26 @@
   <div class="wrap">
 
   <h1>Standards Endpoint Checker</h1>
+
+  <!-- ── Short Link Resolver ── -->
+  <div class="panel">
+    <div class="panel-title">Short Link Resolver</div>
+    <div class="link-resolver-panel">
+      <div class="link-input-row">
+        <input 
+          id="linkInput" 
+          class="link-input-field" 
+          type="url" 
+          placeholder="Enter short link (e.g., https://aka.ms/CustomStorageLink)"
+          value="https://aka.ms/CustomStorageLink">
+        <button class="resolve-btn" id="resolveBtn">Resolve Target</button>
+      </div>
+      <div class="link-result-box" id="linkResultBox">
+        <div class="link-result-label">Resolved URL</div>
+        <pre class="link-result-text" id="linkResultText"></pre>
+      </div>
+    </div>
+  </div>
 
   <!-- ── Endpoint Selection ── -->
   <div class="panel">
@@ -457,6 +588,12 @@
       </div>
     </div>
 
+    <!-- Retrieved URL source -->
+    <div class="url-source-box" id="urlSourceBox">
+      <div class="url-source-label">Retrieved from URL</div>
+      <div class="url-source-text" id="urlSourceText"></div>
+    </div>
+
     <!-- Raw response body -->
     <div class="pre-header">
       <span class="pre-label">Response Body</span>
@@ -511,6 +648,14 @@
     const catalogResultHeading    = document.getElementById("catalogResultHeading");
     const catalogBody             = document.getElementById("catalogBody");
     const copyCatalogBtn          = document.getElementById("copyCatalogBtn");
+
+    const linkInput               = document.getElementById("linkInput");
+    const resolveBtn              = document.getElementById("resolveBtn");
+    const linkResultBox           = document.getElementById("linkResultBox");
+    const linkResultText          = document.getElementById("linkResultText");
+
+    const urlSourceBox            = document.getElementById("urlSourceBox");
+    const urlSourceText           = document.getElementById("urlSourceText");
 
     // ── State ─────────────────────────────────────────────────────────────────
     let activeEndpointBtn  = null;
@@ -571,6 +716,45 @@
       fieldStatus.textContent    = "—"; fieldStatus.className    = "field-value empty";
       fieldTimestamp.textContent = "—"; fieldTimestamp.className = "field-value empty";
     }
+
+    // ── Short link resolver ───────────────────────────────────────────────────
+    async function resolveShortLink() {
+      const inputUrl = linkInput.value.trim();
+      if (!inputUrl) {
+        linkResultText.textContent = "Please enter a URL.";
+        linkResultText.classList.add("error");
+        linkResultBox.classList.add("active");
+        return;
+      }
+
+      resolveBtn.disabled = true;
+      resolveBtn.classList.add("resolving");
+      linkResultText.textContent = "Resolving…";
+      linkResultText.classList.remove("error");
+      linkResultBox.classList.add("active");
+
+      try {
+        const response = await fetch(inputUrl, { method: "HEAD", redirect: "follow" });
+        const resolvedUrl = response.url;
+        linkResultText.textContent = resolvedUrl;
+        linkResultText.classList.remove("error");
+      } catch (err) {
+        let errorMsg = `Failed: ${err.message}`;
+        if (err.name === "TypeError") {
+          errorMsg = `CORS or connection error.\nTry a different link or check the URL.\n\n${err.message}`;
+        }
+        linkResultText.textContent = errorMsg;
+        linkResultText.classList.add("error");
+      } finally {
+        resolveBtn.disabled = false;
+        resolveBtn.classList.remove("resolving");
+      }
+    }
+
+    resolveBtn.addEventListener("click", resolveShortLink);
+    linkInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") resolveShortLink();
+    });
 
     function hideStandardsAndBelow() {
       standardsSection.classList.add("hidden");
@@ -697,6 +881,9 @@
       responseBody.textContent = "Fetching…";
       responseBody.className   = "code-pre empty";
       copyRawBtn.disabled      = true;
+
+      urlSourceText.textContent = url;
+      urlSourceBox.classList.add("active");
 
       fieldRegion.textContent = label;
       fieldRegion.className   = "field-value";
