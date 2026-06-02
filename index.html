@@ -717,6 +717,51 @@
       fieldTimestamp.textContent = "—"; fieldTimestamp.className = "field-value empty";
     }
 
+    async function fetchAndRenderUrl(url, label) {
+      clearMeta();
+      hideStandardsAndBelow();
+
+      responseBody.textContent = "Fetching…";
+      responseBody.className   = "code-pre empty";
+      copyRawBtn.disabled      = true;
+
+      urlSourceText.textContent = url;
+      urlSourceBox.classList.add("active");
+
+      fieldRegion.textContent = label;
+      fieldRegion.className   = "field-value";
+
+      const timestamp = nowTimestamp();
+
+      try {
+        const response = await fetch(url, { method: "GET" });
+        const text     = await response.text();
+
+        setMeta({
+          label,
+          statusText: `${response.status} ${response.statusText}`,
+          statusOk: response.ok,
+          timestamp
+        });
+
+        responseBody.textContent = tryPrettyPrint(text);
+        responseBody.className   = "code-pre";
+        copyRawBtn.disabled      = false;
+
+        // Try parsing as standards index
+        try {
+          const parsed = JSON.parse(text);
+          renderStandards(parsed);
+        } catch { /* not JSON / no standards key — that's fine */ }
+      } catch (err) {
+        setMeta({ label, statusText: "Network Error", statusOk: false, timestamp });
+        responseBody.textContent =
+          `Failed to fetch:\n  ${err.message}\n\nThis may be due to CORS restrictions or the endpoint being unavailable.\nURL: ${url}`;
+        responseBody.className = "code-pre";
+        copyRawBtn.disabled = false;
+      }
+    }
+
     // ── Short link resolver ───────────────────────────────────────────────────
     async function resolveShortLink() {
       const inputUrl = linkInput.value.trim();
@@ -734,10 +779,17 @@
       linkResultBox.classList.add("active");
 
       try {
-        const response = await fetch(inputUrl, { method: "HEAD", redirect: "follow" });
+        const response = await fetch(inputUrl, { method: "GET", redirect: "follow" });
         const resolvedUrl = response.url;
         linkResultText.textContent = resolvedUrl;
         linkResultText.classList.remove("error");
+
+        if (activeEndpointBtn) {
+          activeEndpointBtn.classList.remove("active", "loading");
+          activeEndpointBtn = null;
+        }
+
+        await fetchAndRenderUrl(resolvedUrl, "Resolved Target");
       } catch (err) {
         let errorMsg = `Failed: ${err.message}`;
         if (err.name === "TypeError") {
@@ -874,49 +926,8 @@
       }
       activeEndpointBtn = btn;
       btn.classList.add("active", "loading");
-
-      clearMeta();
-      hideStandardsAndBelow();
-
-      responseBody.textContent = "Fetching…";
-      responseBody.className   = "code-pre empty";
-      copyRawBtn.disabled      = true;
-
-      urlSourceText.textContent = url;
-      urlSourceBox.classList.add("active");
-
-      fieldRegion.textContent = label;
-      fieldRegion.className   = "field-value";
-
-      const timestamp = nowTimestamp();
-
       try {
-        const response = await fetch(url, { method: "GET" });
-        const text     = await response.text();
-
-        setMeta({
-          label,
-          statusText: `${response.status} ${response.statusText}`,
-          statusOk: response.ok,
-          timestamp
-        });
-
-        responseBody.textContent = tryPrettyPrint(text);
-        responseBody.className   = "code-pre";
-        copyRawBtn.disabled      = false;
-
-        // Try parsing as standards index
-        try {
-          const parsed = JSON.parse(text);
-          renderStandards(parsed);
-        } catch { /* not JSON / no standards key — that's fine */ }
-
-      } catch (err) {
-        setMeta({ label, statusText: "Network Error", statusOk: false, timestamp });
-        responseBody.textContent =
-          `Failed to fetch:\n  ${err.message}\n\nThis may be due to CORS restrictions or the endpoint being unavailable.\nURL: ${url}`;
-        responseBody.className = "code-pre";
-        copyRawBtn.disabled = false;
+        await fetchAndRenderUrl(url, label);
       } finally {
         btn.classList.remove("loading");
       }
